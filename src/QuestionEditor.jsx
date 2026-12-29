@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
-
+import AssignStudents from './AssignStudents'
 const emptyChoices = () => [
   { text: '', is_correct: true },
   { text: '', is_correct: false },
@@ -74,7 +74,7 @@ export default function QuestionEditor({ assessment, onBack }) {
     <div>
       <button onClick={onBack}>Back</button>
       <h2>{assessment.title}: questions</h2>
-
+      <AssignStudents assessmentId={assessment.id} />
       <ol>
         {questions.map((q) => (
           <li key={q.id}>
