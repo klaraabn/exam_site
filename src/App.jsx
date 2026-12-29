@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import Login from './Login'
-import CreateAssessment from './CreateAssessment'
+import TeacherDashboard from './TeacherDashboard'
 
 export default function App() {
   const [session, setSession] = useState(null)
@@ -28,7 +28,7 @@ export default function App() {
     <div>
       <p>Logged in as {profile.name} ({profile.role})</p>
       <button onClick={() => supabase.auth.signOut()}>Log out</button>
-      {profile.role === 'teacher' ? <CreateAssessment /> : <p>Student page coming soon</p>}
+      {profile.role === 'teacher' ? <TeacherDashboard /> : <p>Student page coming soon</p>}
     </div>
   )
 }

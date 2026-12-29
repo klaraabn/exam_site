@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { supabase } from './supabaseClient'
 
-export default function CreateAssessment() {
+export default function CreateAssessment({ onCreated }) {
   const [title, setTitle] = useState('')
   const [type, setType] = useState('exam')
   const [timeLimit, setTimeLimit] = useState('')
@@ -23,7 +23,7 @@ export default function CreateAssessment() {
       free_navigation: freeNavigation,
     })
     setMessage(error ? error.message : 'Assessment created')
-    if (!error) setTitle('')
+    if (!error) { setTitle(''); onCreated?.() }
   }
 
   return (

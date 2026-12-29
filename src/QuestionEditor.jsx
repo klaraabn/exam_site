@@ -1,0 +1,138 @@
+import { useEffect, useState } from 'react'
+import { supabase } from './supabaseClient'
+
+const emptyChoices = () => [
+  { text: '', is_correct: true },
+  { text: '', is_correct: false },
+]
+
+export default function QuestionEditor({ assessment, onBack }) {
+  const [questions, setQuestions] = useState([])
+  const [refresh, setRefresh] = useState(0)
+  const [text, setText] = useState('')
+  const [type, setType] = useState('mcq')
+  const [choices, setChoices] = useState(emptyChoices())
+  const [correctNumber, setCorrectNumber] = useState('')
+  const [tolerance, setTolerance] = useState('0')
+  const [message, setMessage] = useState('')
+
+  // load this assessment's questions, with their choices
+  useEffect(() => {
+    supabase.from('questions').select('*, choices(*)')
+      .eq('assessment_id', assessment.id).order('id')
+      .then(({ data }) => setQuestions(data ?? []))
+  }, [assessment.id, refresh])
+
+  function updateChoiceText(i, value) {
+    setChoices(choices.map((c, j) => (j === i ? { ...c, text: value } : c)))
+  }
+
+  function markCorrect(i) {
+    setChoices(choices.map((c, j) => ({ ...c, is_correct: j === i })))
+  }
+
+  async function deleteQuestion(id) {
+    const { error } = await supabase.from('questions').delete().eq('id', id)
+    if (error) { setMessage(error.message); return }
+    setRefresh((r) => r + 1)
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault()
+    setMessage('')
+
+    if (type === 'mcq' && choices.some((c) => c.text.trim() === '')) {
+      setMessage('Fill in every choice or remove the empty ones')
+      return
+    }
+
+    // 1. insert the question and get it back (we need its id)
+    const { data: q, error } = await supabase.from('questions').insert({
+      assessment_id: assessment.id,
+      text,
+      type,
+      correct_number: type === 'numeric' ? Number(correctNumber) : null,
+      tolerance: type === 'numeric' ? Number(tolerance || 0) : 0,
+    }).select().single()
+
+    if (error) { setMessage(error.message); return }
+
+    // 2. for MCQ, insert its choices linked to that question id
+    if (type === 'mcq') {
+      const { error: choiceError } = await supabase.from('choices').insert(
+        choices.map((c) => ({ question_id: q.id, text: c.text, is_correct: c.is_correct }))
+      )
+      if (choiceError) { setMessage(choiceError.message); return }
+    }
+
+    setText(''); setChoices(emptyChoices()); setCorrectNumber(''); setTolerance('0')
+    setMessage('Question added')
+    setRefresh((r) => r + 1)
+  }
+
+  return (
+    <div>
+      <button onClick={onBack}>Back</button>
+      <h2>{assessment.title}: questions</h2>
+
+      <ol>
+        {questions.map((q) => (
+          <li key={q.id}>
+            {q.text} [{q.type}]
+            <button onClick={() => deleteQuestion(q.id)}>Delete</button>
+            {q.type === 'mcq' && (
+              <ul>
+                {q.choices.map((c) => (
+                  <li key={c.id}>{c.text}{c.is_correct && ' (correct)'}</li>
+                ))}
+              </ul>
+            )}
+            {q.type === 'numeric' && <span> = {q.correct_number} ± {q.tolerance}</span>}
+          </li>
+        ))}
+      </ol>
+
+      <form onSubmit={handleSubmit}>
+        <h3>Add a question</h3>
+
+        <textarea placeholder="Question text" value={text}
+          onChange={(e) => setText(e.target.value)} required />
+
+        <select value={type} onChange={(e) => setType(e.target.value)}>
+          <option value="mcq">MCQ</option>
+          <option value="numeric">Numeric</option>
+          <option value="photo">Photo upload</option>
+        </select>
+
+        {type === 'mcq' && (
+          <div>
+            {choices.map((c, i) => (
+              <div key={i}>
+                <input type="radio" name="correct" checked={c.is_correct}
+                  onChange={() => markCorrect(i)} />
+                <input placeholder={`Choice ${i + 1}`} value={c.text}
+                  onChange={(e) => updateChoiceText(i, e.target.value)} />
+              </div>
+            ))}
+            <button type="button"
+              onClick={() => setChoices([...choices, { text: '', is_correct: false }])}>
+              + Add choice
+            </button>
+          </div>
+        )}
+
+        {type === 'numeric' && (
+          <div>
+            <input type="number" step="any" placeholder="Correct answer" value={correctNumber}
+              onChange={(e) => setCorrectNumber(e.target.value)} required />
+            <input type="number" step="any" placeholder="Tolerance" value={tolerance}
+              onChange={(e) => setTolerance(e.target.value)} />
+          </div>
+        )}
+
+        <button type="submit">Add question</button>
+        {message && <p>{message}</p>}
+      </form>
+    </div>
+  )
+}
