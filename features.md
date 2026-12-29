@@ -9,6 +9,8 @@
 - Override any auto-grade
 - Grade photo answers manually, then release grades to the student
 - Create an assessment: exam or homework, with title, time limit, start date and due date
+- Choose the layout: all questions on one page, or one question per page
+- Choose navigation: free (go back and forth) or sequential (no going back)
 
 ## Student
 - Log in with their own account
@@ -27,6 +29,7 @@
 - Accounts: the teacher creates student accounts (no public sign-up)
 - Exam: the timer is always on. Homework: the timer is optional (the student's choice), but the due date still applies.
 - Homework: progress auto-saves; the student can leave and come back until the due date, then it submits automatically
+- Sequential navigation only applies to one-question-per-page
 
 ## Database
 
