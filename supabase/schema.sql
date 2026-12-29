@@ -12,7 +12,10 @@ create table assessments (
   type text not null check (type in ('exam', 'homework')),
   time_limit int,            -- minutes; empty = no limit
   start_at timestamptz,
-  due_at timestamptz
+  due_at timestamptz,
+  layout text not null default 'single_page'
+  check (layout in ('single_page', 'one_per_page')),
+  free_navigation boolean not null default true
 );
 
 create table questions (
