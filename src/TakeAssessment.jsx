@@ -102,8 +102,20 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
       choice_id: updated.choice_id ?? null,
       number_value: updated.number_value === '' ? null : updated.number_value ?? null,
       is_flagged: updated.is_flagged ?? false,
+      photo_url: updated.photo_url ?? null,
     }, { onConflict: 'submission_id,question_id' })
     setMessage(error ? `Not saved: ${error.message}` : 'Saved')
+  }
+
+    // upload a photo to Storage, then save its path as the answer
+  async function uploadPhoto(questionId, file) {
+    if (!file) return
+    setMessage('Uploading...')
+    const ext = file.name.split('.').pop()
+    const path = `${submission.id}/${questionId}-${Date.now()}.${ext}`
+    const { error } = await supabase.storage.from('answer-photos').upload(path, file)
+    if (error) { setMessage(`Upload failed: ${error.message}`); return }
+    await saveAnswer(questionId, { photo_url: path })
   }
 
   async function handleSubmit() {
@@ -171,7 +183,13 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
             })} />
         )}
 
-        {q.type === 'photo' && <p>(Photo upload coming soon)</p>}
+            {q.type === 'photo' && (
+          <div>
+            <input type="file" accept="image/*"
+              onChange={(e) => uploadPhoto(q.id, e.target.files[0])} />
+            {a?.photo_url && <p>Photo uploaded. Choose another file to replace it.</p>}
+          </div>
+        )}
 
         <label style={{ display: 'block' }}>
           <input type="checkbox" checked={a?.is_flagged ?? false}

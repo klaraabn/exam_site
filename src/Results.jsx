@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 
+
+function PhotoLink({ path }) {
+  const [url, setUrl] = useState(null)
+  useEffect(() => {
+    supabase.storage.from('answer-photos').createSignedUrl(path, 3600)
+      .then(({ data }) => setUrl(data?.signedUrl))
+  }, [path])
+  return url ? <a href={url} target="_blank">View photo</a> : 'Loading photo...'
+}
 const statusLabel = {
   in_progress: 'In progress',
   submitted: 'Needs grading',
@@ -67,7 +76,7 @@ export default function Results({ assessment, onBack }) {
     if (!a) return 'No answer'
     if (q.type === 'mcq') return q.choices.find((c) => c.id === a.choice_id)?.text ?? 'No answer'
     if (q.type === 'numeric') return a.number_value ?? 'No answer'
-    return a.photo_url ? <a href={a.photo_url} target="_blank">View photo</a> : 'No photo'
+       return a.photo_url ? <PhotoLink path={a.photo_url} /> : 'No photo'
   }
 
   function correctAnswer(q) {
