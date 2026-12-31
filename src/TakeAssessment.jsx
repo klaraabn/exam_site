@@ -187,10 +187,19 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
         )}
 
         {q.type === 'photo' && (
-          <div>
-            <input type="file" accept="image/*"
-              onChange={(e) => uploadPhoto(q.id, e.target.files[0])} />
-            {a?.photo_url && <p>Photo uploaded. Choose another file to replace it.</p>}
+          <div className="photo-buttons">
+            {/* capture="environment" opens the phone's back camera directly */}
+            <label className="file-btn">
+              Take photo
+              <input type="file" accept="image/*" capture="environment" hidden
+                onChange={(e) => uploadPhoto(q.id, e.target.files[0])} />
+            </label>
+            <label className="file-btn secondary">
+              Choose from gallery
+              <input type="file" accept="image/*" hidden
+                onChange={(e) => uploadPhoto(q.id, e.target.files[0])} />
+            </label>
+            {a?.photo_url && <p>Photo uploaded. Take or choose another to replace it.</p>}
           </div>
         )}
 

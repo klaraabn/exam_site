@@ -86,3 +86,26 @@ table { width: 100%; border-collapse: separate; border-spacing: 0; overflow: hid
 th, td { padding: 12px 16px; text-align: left; border-bottom: 1px solid var(--border); }
 th { color: var(--muted); font-weight: 600; font-size: 14px; background: #fafbfe; }
 tr:last-child td { border-bottom: none; }
+
+/* photo buttons (the real file inputs are hidden inside) */
+.photo-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.photo-buttons p { width: 100%; }
+.file-btn {
+  display: inline-flex; font-weight: 600; padding: 9px 16px;
+  border-radius: 8px; background: var(--accent); color: #fff; cursor: pointer;
+}
+.file-btn:hover { background: var(--accent-hover); }
+.file-btn.secondary { background: #eef0fb; color: var(--accent); }
+
+/* phones */
+@media (max-width: 600px) {
+  .topbar { padding: 12px 16px; }
+  .brand { font-size: 16px; }
+  .user span { display: none; }
+  .container { margin: 20px auto; padding: 0 12px; }
+  form { padding: 16px; }
+  button { padding: 10px 14px; }
+  button + button { margin-left: 0; }
+  .list > li button, td button { margin: 4px 4px 0 0; }
+  table { display: block; overflow-x: auto; }
+}
