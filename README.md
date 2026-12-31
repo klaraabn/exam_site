@@ -10,6 +10,7 @@ A Moodle-like platform for online exams and homework, which I built for my priva
 - Create exams and homework with a time limit, start and due dates, a layout (all questions on one page, or one per page) and free or sequential navigation
 - Edit an assessment's settings at any time
 - Attach a PDF or image, such as a homework sheet; students can only open it after they start
+- Import a whole set of questions generated with AI (JSON), including SVG diagrams in questions and in choices
 - Add questions of three kinds: multiple choice and numeric (both auto-graded, numeric with a tolerance) and photo upload (graded by hand), each worth its own number of points
 - Choose which students can see each assessment
 - See every student's answers and photos on a results page, change any question's points, and release grades when they are ready
@@ -57,7 +58,7 @@ VITE_SUPABASE_PUBLISHABLE_KEY=your-publishable-key
 ```
 
 Run the SQL files from `supabase/` in your Supabase project, in this order:
-`schema.sql`, `policies.sql`, `exam-functions.sql`, `grading.sql`, `storage.sql`, `attachments.sql`
+`schema.sql`, `policies.sql`, `exam-functions.sql`, `grading.sql`, `storage.sql`, `attachments.sql`, `diagrams.sql`
 
 Then start the app:
 
@@ -73,7 +74,6 @@ npm run dev
 
 ## Next steps
 
-- Import questions generated with AI (as JSON)
 - Create student accounts from the site
 - Several photos per question
 - Password reset for students

@@ -26,14 +26,16 @@ create table questions (
   type text not null check (type in ('mcq', 'numeric', 'photo')),
   correct_number numeric,
   tolerance numeric default 0,
-  points numeric not null default 1   -- maximum points for this question
+  points numeric not null default 1,  -- maximum points for this question
+  image text                          -- SVG code or 'storage:<path>' (optional)
 );
 
 create table choices (
   id bigint generated always as identity primary key,
   question_id bigint not null references questions(id) on delete cascade,
   text text not null,
-  is_correct boolean not null default false
+  is_correct boolean not null default false,
+  image text                          -- SVG code (optional)
 );
 
 create table assignments (

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import FileLink from './FileLink'
+import QuestionImage from './QuestionImage'
 
 // when must this attempt end? (time limit and/or due date; null = never)
 function getDeadline(assessment, sub) {
@@ -176,14 +177,15 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
     const a = answers[q.id]
     return (
       <div key={q.id} style={{ marginBottom: 24 }}>
-        <p><strong>Q{i + 1}.</strong> {q.text} <em>({q.points} pts)</em></p>
+        <p style={{ whiteSpace: 'pre-wrap' }}><strong>Q{i + 1}.</strong> {q.text} <em>({q.points} pts)</em></p>
+        <QuestionImage value={q.image} />
 
         {q.type === 'mcq' && q.choices.map((c) => (
           <label key={c.id} style={{ display: 'block' }}>
             <input type="radio" name={`q${q.id}`}
               checked={a?.choice_id === c.id}
               onChange={() => saveAnswer(q.id, { choice_id: c.id })} />
-            {c.text}
+            <span>{c.text}<QuestionImage value={c.image} maxWidth={260} /></span>
           </label>
         ))}
 
