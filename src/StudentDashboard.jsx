@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import TakeAssessment from './TakeAssessment'
 
-// is the assessment open right now?
 function availability(a) {
   const now = new Date()
   if (a.start_at && now < new Date(a.start_at)) return 'not_open'
@@ -13,24 +13,22 @@ export default function StudentDashboard({ userId }) {
   const [assessments, setAssessments] = useState([])
   const [submissions, setSubmissions] = useState([])
   const [selected, setSelected] = useState(null)
+  const [refresh, setRefresh] = useState(0)
 
   useEffect(() => {
-    // RLS only returns the assessments assigned to this student
     supabase.from('assessments').select('*').order('start_at')
       .then(({ data }) => setAssessments(data ?? []))
-
-    // this student's attempts, to know what's started or submitted
     supabase.from('submissions').select('*').eq('user_id', userId)
       .then(({ data }) => setSubmissions(data ?? []))
-  }, [userId])
+  }, [userId, refresh])
 
   if (selected) {
     return (
-      <div>
-        <button onClick={() => setSelected(null)}>Back</button>
-        <h2>{selected.title}</h2>
-        <p>Exam page coming next</p>
-      </div>
+      <TakeAssessment
+        assessment={selected}
+        userId={userId}
+        onDone={() => { setSelected(null); setRefresh((r) => r + 1) }}
+      />
     )
   }
 
@@ -42,9 +40,7 @@ export default function StudentDashboard({ userId }) {
     const state = availability(a)
     if (state === 'not_open') return 'Not open yet'
     if (state === 'closed') return 'Closed'
-    return (
-      <button onClick={() => setSelected(a)}>{sub ? 'Continue' : 'Start'}</button>
-    )
+    return <button onClick={() => setSelected(a)}>{sub ? 'Continue' : 'Start'}</button>
   }
 
   return (
