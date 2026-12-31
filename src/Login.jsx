@@ -19,7 +19,7 @@ export default function Login() {
 
   // 3. what appears on screen
   return (
-    <form onSubmit={handleSubmit}>
+    <form className="login" onSubmit={handleSubmit}>
       <h2>Log in</h2>
 
       <input

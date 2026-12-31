@@ -32,7 +32,7 @@ export default function TeacherDashboard() {
       <CreateAssessment onCreated={() => setRefresh((r) => r + 1)} />
 
       <h2>Your assessments</h2>
-      <ul>
+      <ul className="list">
         {assessments.map((a) => (
           <li key={a.id}>
             {a.title} ({a.type}){' '}
