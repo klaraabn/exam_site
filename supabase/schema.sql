@@ -14,8 +14,9 @@ create table assessments (
   start_at timestamptz,
   due_at timestamptz,
   layout text not null default 'single_page'
-  check (layout in ('single_page', 'one_per_page')),
-  free_navigation boolean not null default true
+    check (layout in ('single_page', 'one_per_page')),
+  free_navigation boolean not null default true,
+  attachment_path text       -- optional PDF/image in the assessment-files bucket
 );
 
 create table questions (

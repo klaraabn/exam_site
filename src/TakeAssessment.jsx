@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import FileLink from './FileLink'
 
 // when must this attempt end? (time limit and/or due date; null = never)
 function getDeadline(assessment, sub) {
@@ -11,7 +12,6 @@ function getDeadline(assessment, sub) {
   return times.length ? Math.min(...times) : null
 }
 
-// mark the attempt as submitted
 // submit + auto-grade on the server
 async function finishAttempt(submissionId) {
   const { error } = await supabase.rpc('submit_assessment', { p_submission_id: submissionId })
@@ -107,7 +107,7 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
     setMessage(error ? `Not saved: ${error.message}` : 'Saved')
   }
 
-    // upload a photo to Storage, then save its path as the answer
+  // upload a photo to Storage, then save its path as the answer
   async function uploadPhoto(questionId, file) {
     if (!file) return
     setMessage('Uploading...')
@@ -142,6 +142,9 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
       <div>
         <button onClick={onDone}>Back</button>
         <h2>{assessment.title}</h2>
+        {assessment.attachment_path && (
+          <p><FileLink bucket="assessment-files" path={assessment.attachment_path} label="Open the homework file" /></p>
+        )}
         <p>{questions.length} questions
           {assessment.time_limit ? ` · ${assessment.time_limit} min` : ' · no time limit'}</p>
         {!isExam && assessment.time_limit && (
@@ -183,7 +186,7 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
             })} />
         )}
 
-            {q.type === 'photo' && (
+        {q.type === 'photo' && (
           <div>
             <input type="file" accept="image/*"
               onChange={(e) => uploadPhoto(q.id, e.target.files[0])} />
@@ -205,6 +208,9 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
   return (
     <div>
       <h2>{assessment.title}</h2>
+      {assessment.attachment_path && (
+        <p><FileLink bucket="assessment-files" path={assessment.attachment_path} label="Open the homework file" /></p>
+      )}
       {secondsLeft !== null && <p><strong>Time left: {formatTime(secondsLeft)}</strong></p>}
       {message && <p>{message}</p>}
 
