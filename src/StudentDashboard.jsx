@@ -47,7 +47,7 @@ export default function StudentDashboard({ userId }) {
     <div>
       <h2>My assessments</h2>
       {assessments.length === 0 && <p>Nothing assigned yet</p>}
-      <ul>
+      <ul className="list">
         {assessments.map((a) => (
           <li key={a.id}>
             <strong>{a.title}</strong> ({a.type})
