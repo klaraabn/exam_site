@@ -18,6 +18,7 @@ export default function QuestionEditor({ assessment, onBack }) {
   const [choices, setChoices] = useState(emptyChoices())
   const [correctNumber, setCorrectNumber] = useState('')
   const [tolerance, setTolerance] = useState('0')
+  const [maxPoints, setMaxPoints] = useState('1')
   const [message, setMessage] = useState('')
 
   // load this assessment's questions, with their choices
@@ -57,6 +58,7 @@ export default function QuestionEditor({ assessment, onBack }) {
       type,
       correct_number: type === 'numeric' ? Number(correctNumber) : null,
       tolerance: type === 'numeric' ? Number(tolerance || 0) : 0,
+      points: Number(maxPoints || 1),
     }).select().single()
 
     if (error) { setMessage(error.message); return }
@@ -69,7 +71,7 @@ export default function QuestionEditor({ assessment, onBack }) {
       if (choiceError) { setMessage(choiceError.message); return }
     }
 
-    setText(''); setChoices(emptyChoices()); setCorrectNumber(''); setTolerance('0')
+    setText(''); setChoices(emptyChoices()); setCorrectNumber(''); setTolerance('0'); setMaxPoints('1')
     setMessage('Question added')
     setRefresh((r) => r + 1)
   }
@@ -84,7 +86,7 @@ export default function QuestionEditor({ assessment, onBack }) {
       <ol>
         {questions.map((q) => (
           <li key={q.id}>
-            {q.text} [{q.type}]
+            {q.text} [{q.type} · {q.points} pts]
             <button onClick={() => deleteQuestion(q.id)}>Delete</button>
             {q.type === 'mcq' && (
               <ul>
@@ -135,6 +137,12 @@ export default function QuestionEditor({ assessment, onBack }) {
               onChange={(e) => setTolerance(e.target.value)} />
           </div>
         )}
+
+        <label>
+          Points
+          <input type="number" step="any" min="0" value={maxPoints} style={{ width: 100 }}
+            onChange={(e) => setMaxPoints(e.target.value)} />
+        </label>
 
         <button type="submit">Add question</button>
         {message && <p>{message}</p>}

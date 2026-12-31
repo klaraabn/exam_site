@@ -25,7 +25,8 @@ create table questions (
   text text not null,
   type text not null check (type in ('mcq', 'numeric', 'photo')),
   correct_number numeric,
-  tolerance numeric default 0
+  tolerance numeric default 0,
+  points numeric not null default 1   -- maximum points for this question
 );
 
 create table choices (

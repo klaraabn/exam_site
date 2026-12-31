@@ -1,12 +1,15 @@
 -- 1. Students can no longer read questions/choices tables directly
-drop policy "read assigned questions" on questions;
-drop policy "read assigned choices" on choices;
+drop policy if exists "read assigned questions" on questions;
+drop policy if exists "read assigned choices" on choices;
 
 -- 2. Students get questions through this function instead (no answers inside)
-create or replace function public.get_exam_questions(p_assessment_id bigint)
-returns table (id bigint, text text, type text, choices jsonb)
+-- (dropped first because its list of returned columns changed)
+drop function if exists public.get_exam_questions(bigint);
+
+create function public.get_exam_questions(p_assessment_id bigint)
+returns table (id bigint, text text, type text, points numeric, choices jsonb)
 language sql stable security definer set search_path = public as $$
-  select q.id, q.text, q.type,
+  select q.id, q.text, q.type, q.points,
     coalesce(
       (select jsonb_agg(jsonb_build_object('id', c.id, 'text', c.text) order by c.id)
        from choices c where c.question_id = q.id),

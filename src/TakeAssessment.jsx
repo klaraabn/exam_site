@@ -31,6 +31,7 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
   const [useTimer, setUseTimer] = useState(true)   // homework choice
   const [secondsLeft, setSecondsLeft] = useState(null)
   const [message, setMessage] = useState('')
+  const [photoStatus, setPhotoStatus] = useState({})   // { questionId: message shown under the photo buttons }
 
   const isExam = assessment.type === 'exam'
   const onePerPage = assessment.layout === 'one_per_page'
@@ -105,21 +106,32 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
       photo_url: updated.photo_url ?? null,
     }, { onConflict: 'submission_id,question_id' })
     setMessage(error ? `Not saved: ${error.message}` : 'Saved')
+    return error
   }
 
   // upload a photo to Storage, then save its path as the answer
   async function uploadPhoto(questionId, file) {
     if (!file) return
-    setMessage('Uploading...')
+    const show = (text) => setPhotoStatus((s) => ({ ...s, [questionId]: text }))
+    show('Uploading...')
     const ext = file.name.split('.').pop()
     const path = `${submission.id}/${questionId}-${Date.now()}.${ext}`
     const { error } = await supabase.storage.from('answer-photos').upload(path, file)
-    if (error) { setMessage(`Upload failed: ${error.message}`); return }
-    await saveAnswer(questionId, { photo_url: path })
+    if (error) { show(`Upload failed: ${error.message}`); return }
+    const saveError = await saveAnswer(questionId, { photo_url: path })
+    show(saveError ? `Not saved: ${saveError.message}` : 'Photo uploaded')
   }
 
   async function handleSubmit() {
-    if (!window.confirm('Submit now? You will not be able to change your answers.')) return
+    // warn about questions without an answer (photo questions included)
+    const missing = questions.filter((q) => {
+      const a = answers[q.id]
+      if (q.type === 'photo') return !a?.photo_url
+      if (q.type === 'numeric') return a?.number_value == null || a.number_value === ''
+      return !a?.choice_id
+    }).length
+    const warning = missing ? `${missing} question(s) have no answer. ` : ''
+    if (!window.confirm(`${warning}Submit now? You will not be able to change your answers.`)) return
     await finishAttempt(submission.id)
     onDone()
   }
@@ -142,9 +154,7 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
       <div>
         <button onClick={onDone}>Back</button>
         <h2>{assessment.title}</h2>
-        {assessment.attachment_path && (
-          <p><FileLink bucket="assessment-files" path={assessment.attachment_path} label="Open the homework file" /></p>
-        )}
+        {assessment.attachment_path && <p>This assessment has a file. It opens after you click Start.</p>}
         <p>{questions.length} questions
           {assessment.time_limit ? ` · ${assessment.time_limit} min` : ' · no time limit'}</p>
         {!isExam && assessment.time_limit && (
@@ -166,7 +176,7 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
     const a = answers[q.id]
     return (
       <div key={q.id} style={{ marginBottom: 24 }}>
-        <p><strong>Q{i + 1}.</strong> {q.text}</p>
+        <p><strong>Q{i + 1}.</strong> {q.text} <em>({q.points} pts)</em></p>
 
         {q.type === 'mcq' && q.choices.map((c) => (
           <label key={c.id} style={{ display: 'block' }}>
@@ -199,7 +209,9 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
               <input type="file" accept="image/*" hidden
                 onChange={(e) => uploadPhoto(q.id, e.target.files[0])} />
             </label>
-            {a?.photo_url && <p>Photo uploaded. Take or choose another to replace it.</p>}
+            {photoStatus[q.id]
+              ? <p>{photoStatus[q.id]}</p>
+              : a?.photo_url && <p>Photo uploaded. Take or choose another to replace it.</p>}
           </div>
         )}
 

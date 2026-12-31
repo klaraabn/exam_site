@@ -48,20 +48,28 @@ export default function Results({ assessment, onBack }) {
       })
   }, [openId, refresh])
 
-  // change one question's points, then recompute the total
-  async function overridePoints(answer, value) {
-    await supabase.from('answers')
-      .update({ points: value === '' ? null : Number(value), overridden: true })
-      .eq('id', answer.id)
+  // set one question's points (even if the student left it empty), then recompute the total
+  async function setPoints(submissionId, questionId, answer, value) {
+    const points = value === '' ? null : Number(value)
+
+    if (answer) {
+      await supabase.from('answers')
+        .update({ points, overridden: true })
+        .eq('id', answer.id)
+    } else {
+      // no answer row yet (e.g. no photo uploaded): create one holding the points
+      await supabase.from('answers')
+        .insert({ submission_id: submissionId, question_id: questionId, points, overridden: true })
+    }
 
     const { data } = await supabase.from('answers').select('points')
-      .eq('submission_id', answer.submission_id)
+      .eq('submission_id', submissionId)
     const total = (data ?? []).reduce((sum, a) => sum + (a.points ?? 0), 0)
     const pending = (data ?? []).some((a) => a.points === null)
 
     await supabase.from('submissions')
       .update({ grade: total, status: pending ? 'submitted' : 'graded' })
-      .eq('id', answer.submission_id)
+      .eq('id', submissionId)
     setRefresh((r) => r + 1)
   }
 
@@ -85,7 +93,7 @@ export default function Results({ assessment, onBack }) {
     return 'Graded by you'
   }
 
-  const total = questions.length
+  const total = questions.reduce((sum, q) => sum + Number(q.points ?? 1), 0)   // maximum grade
   const open = submissions.find((s) => s.id === openId)
 
   // ---------- one student's answers ----------
@@ -110,20 +118,20 @@ export default function Results({ assessment, onBack }) {
                 <p>{q.text} {a?.is_flagged && '(flagged)'}</p>
                 <p>Student: {studentAnswer(q, a)}</p>
                 <p>Correct: {correctAnswer(q)}</p>
-                {a ? (
-                  <label>
-                    Points:{' '}
-                    <input type="number" step="any" style={{ width: 60 }}
-                      key={`${a.id}-${a.points}`}
-                      defaultValue={a.points ?? ''}
-                      onBlur={(e) => {
-                        if (e.target.value !== String(a.points ?? '')) overridePoints(a, e.target.value)
-                      }} />
-                    {a.overridden && ' (changed by you)'}
-                  </label>
-                ) : (
-                  <p>Points: 0</p>
-                )}
+                <label>
+                  Points:{' '}
+                  <input type="number" step="any" style={{ width: 80 }}
+                    key={`${q.id}-${a?.id}-${a?.points}`}
+                    defaultValue={a?.points ?? ''}
+                    placeholder={a ? '' : '0'}
+                    onBlur={(e) => {
+                      if (e.target.value !== String(a?.points ?? '')) {
+                        setPoints(open.id, q.id, a, e.target.value)
+                      }
+                    }} />
+                  {' '}/ {q.points}
+                  {a?.overridden ? ' (changed by you)' : ' (type, then click outside to save)'}
+                </label>
               </li>
             )
           })}
