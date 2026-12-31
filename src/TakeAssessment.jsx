@@ -12,10 +12,10 @@ function getDeadline(assessment, sub) {
 }
 
 // mark the attempt as submitted
+// submit + auto-grade on the server
 async function finishAttempt(submissionId) {
-  await supabase.from('submissions')
-    .update({ status: 'submitted', submitted_at: new Date().toISOString() })
-    .eq('id', submissionId)
+  const { error } = await supabase.rpc('submit_assessment', { p_submission_id: submissionId })
+  if (error) alert('Submit failed: ' + error.message)
 }
 
 function formatTime(s) {
