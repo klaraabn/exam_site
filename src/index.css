@@ -176,3 +176,7 @@ tr:last-child td { border-bottom: none; }
 @media (max-width: 600px) {
   .qcard { grid-template-columns: 1fr; }
 }
+
+/* destructive actions */
+.danger-btn { background: #fbe9e7; color: #ca3120; }
+.danger-btn:hover { background: #f7d6d2; }
