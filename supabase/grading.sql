@@ -34,6 +34,11 @@ create policy "start own submission" on submissions for insert with check (
   and started_at between now() - interval '1 minute' and now() + interval '1 minute'
   and exists (select 1 from assignments s
               where s.assessment_id = submissions.assessment_id and s.user_id = auth.uid())
+  -- only while the assessment is open
+  and exists (select 1 from assessments a
+              where a.id = submissions.assessment_id
+                and (a.start_at is null or a.start_at <= now())
+                and (a.due_at is null or a.due_at > now()))
   -- exams always use the timer; only homework can turn it off
   and (timer_used or exists (select 1 from assessments a
                              where a.id = submissions.assessment_id and a.type = 'homework'))
@@ -52,15 +57,15 @@ begin
   if not found then raise exception 'Submission not found'; end if;
   if v_sub.status <> 'in_progress' then return v_sub.grade; end if;
 
-  -- 1 point per correct MCQ / numeric answer; photo answers wait for the teacher
+  -- full points for a correct MCQ / numeric answer, 0 if wrong; photo answers wait for the teacher
   update answers ans set points = case
       when q.type = 'mcq' then
         case when exists (select 1 from choices c
-                          where c.id = ans.choice_id and c.is_correct) then 1 else 0 end
+                          where c.id = ans.choice_id and c.is_correct) then q.points else 0 end
       when q.type = 'numeric' then
         case when ans.number_value is not null and q.correct_number is not null
               and abs(ans.number_value - q.correct_number) <= coalesce(q.tolerance, 0)
-             then 1 else 0 end
+             then q.points else 0 end
       else null
     end
   from questions q
