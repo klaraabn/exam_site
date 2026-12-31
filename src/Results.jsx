@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import QuestionImage from './QuestionImage'
 
 
 function PhotoLink({ path }) {
@@ -83,12 +84,17 @@ export default function Results({ assessment, onBack }) {
   function studentAnswer(q, a) {
     if (!a) return 'No answer'
     if (q.type === 'mcq') return q.choices.find((c) => c.id === a.choice_id)?.text ?? 'No answer'
+    if (q.type === 'multi') {
+      const picked = q.choices.filter((c) => (a.choice_ids ?? []).includes(c.id)).map((c) => c.text)
+      return picked.length ? picked.join(', ') : 'No answer'
+    }
     if (q.type === 'numeric') return a.number_value ?? 'No answer'
        return a.photo_url ? <PhotoLink path={a.photo_url} /> : 'No photo'
   }
 
   function correctAnswer(q) {
     if (q.type === 'mcq') return q.choices.find((c) => c.is_correct)?.text
+    if (q.type === 'multi') return q.choices.filter((c) => c.is_correct).map((c) => c.text).join(', ')
     if (q.type === 'numeric') return `${q.correct_number} ± ${q.tolerance}`
     return 'Graded by you'
   }
@@ -115,7 +121,8 @@ export default function Results({ assessment, onBack }) {
             const a = answers[q.id]
             return (
               <li key={q.id} style={{ marginBottom: 16 }}>
-                <p>{q.text} {a?.is_flagged && '(flagged)'}</p>
+                <p style={{ whiteSpace: 'pre-wrap' }}>{q.text} {a?.is_flagged && '(flagged)'}</p>
+                <QuestionImage value={q.image} maxWidth={320} />
                 <p>Student: {studentAnswer(q, a)}</p>
                 <p>Correct: {correctAnswer(q)}</p>
                 <label>

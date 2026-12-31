@@ -3,6 +3,8 @@ import { supabase } from './supabaseClient'
 import AssignStudents from './AssignStudents'
 import AttachmentUpload from './AttachmentUpload'
 import EditAssessment from './EditAssessment'
+import ImportQuestions from './ImportQuestions'
+import QuestionImage from './QuestionImage'
 
 const emptyChoices = () => [
   { text: '', is_correct: true },
@@ -19,6 +21,9 @@ export default function QuestionEditor({ assessment, onBack }) {
   const [correctNumber, setCorrectNumber] = useState('')
   const [tolerance, setTolerance] = useState('0')
   const [maxPoints, setMaxPoints] = useState('1')
+  const [svg, setSvg] = useState('')             // optional diagram code
+  const [imageFile, setImageFile] = useState(null) // optional picture to upload
+  const [fileKey, setFileKey] = useState(0)        // resets the file input after adding
   const [message, setMessage] = useState('')
 
   // load this assessment's questions, with their choices
@@ -30,6 +35,11 @@ export default function QuestionEditor({ assessment, onBack }) {
 
   function updateChoiceText(i, value) {
     setChoices(choices.map((c, j) => (j === i ? { ...c, text: value } : c)))
+  }
+
+  // multiple-answer questions: tick or untick one choice
+  function toggleCorrect(i) {
+    setChoices(choices.map((c, j) => (j === i ? { ...c, is_correct: !c.is_correct } : c)))
   }
 
   function markCorrect(i) {
@@ -46,9 +56,30 @@ export default function QuestionEditor({ assessment, onBack }) {
     e.preventDefault()
     setMessage('')
 
-    if (type === 'mcq' && choices.some((c) => c.text.trim() === '')) {
+    const hasChoices = type === 'mcq' || type === 'multi'
+    if (type === 'multi' && !choices.some((c) => c.is_correct)) {
+      setMessage('Tick at least one correct choice')
+      return
+    }
+
+    if (hasChoices && choices.some((c) => c.text.trim() === '')) {
       setMessage('Fill in every choice or remove the empty ones')
       return
+    }
+
+    if (svg.trim() && !svg.trim().startsWith('<svg')) {
+      setMessage('The diagram code must start with <svg')
+      return
+    }
+
+    // optional picture: upload it first, then store its path with the question
+    let image = svg.trim() || null
+    if (imageFile) {
+      const safeName = imageFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')
+      const path = `${assessment.id}/${Date.now()}-${safeName}`
+      const { error: uploadError } = await supabase.storage.from('question-images').upload(path, imageFile)
+      if (uploadError) { setMessage(`Picture upload failed: ${uploadError.message}`); return }
+      image = `storage:${path}`
     }
 
     // 1. insert the question and get it back (we need its id)
@@ -59,12 +90,13 @@ export default function QuestionEditor({ assessment, onBack }) {
       correct_number: type === 'numeric' ? Number(correctNumber) : null,
       tolerance: type === 'numeric' ? Number(tolerance || 0) : 0,
       points: Number(maxPoints || 1),
+      image,
     }).select().single()
 
     if (error) { setMessage(error.message); return }
 
     // 2. for MCQ, insert its choices linked to that question id
-    if (type === 'mcq') {
+    if (hasChoices) {
       const { error: choiceError } = await supabase.from('choices').insert(
         choices.map((c) => ({ question_id: q.id, text: c.text, is_correct: c.is_correct }))
       )
@@ -72,6 +104,7 @@ export default function QuestionEditor({ assessment, onBack }) {
     }
 
     setText(''); setChoices(emptyChoices()); setCorrectNumber(''); setTolerance('0'); setMaxPoints('1')
+    setSvg(''); setImageFile(null); setFileKey((k) => k + 1)
     setMessage('Question added')
     setRefresh((r) => r + 1)
   }
@@ -83,15 +116,17 @@ export default function QuestionEditor({ assessment, onBack }) {
       <EditAssessment assessment={info} onSaved={setInfo} />
       <AssignStudents assessmentId={assessment.id} />
       <AttachmentUpload assessment={assessment} />
+      <ImportQuestions assessmentId={assessment.id} onImported={() => setRefresh((r) => r + 1)} />
       <ol>
         {questions.map((q) => (
           <li key={q.id}>
-            {q.text} [{q.type} · {q.points} pts]
+            <span style={{ whiteSpace: 'pre-wrap' }}>{q.text}</span> [{q.type} · {q.points} pts]
             <button onClick={() => deleteQuestion(q.id)}>Delete</button>
-            {q.type === 'mcq' && (
+            <QuestionImage value={q.image} maxWidth={240} />
+            {(q.type === 'mcq' || q.type === 'multi') && (
               <ul>
                 {q.choices.map((c) => (
-                  <li key={c.id}>{c.text}{c.is_correct && ' (correct)'}</li>
+                  <li key={c.id}>{c.text}{c.is_correct && ' (correct)'}<QuestionImage value={c.image} maxWidth={160} /></li>
                 ))}
               </ul>
             )}
@@ -107,17 +142,20 @@ export default function QuestionEditor({ assessment, onBack }) {
           onChange={(e) => setText(e.target.value)} required />
 
         <select value={type} onChange={(e) => setType(e.target.value)}>
-          <option value="mcq">MCQ</option>
+          <option value="mcq">MCQ (one answer)</option>
+          <option value="multi">MCQ (several answers)</option>
           <option value="numeric">Numeric</option>
           <option value="photo">Photo upload</option>
         </select>
 
-        {type === 'mcq' && (
+        {(type === 'mcq' || type === 'multi') && (
           <div>
+            <p>{type === 'multi' ? 'Tick every correct choice:' : 'Select the correct choice:'}</p>
             {choices.map((c, i) => (
               <div key={i}>
-                <input type="radio" name="correct" checked={c.is_correct}
-                  onChange={() => markCorrect(i)} />
+                {type === 'multi'
+                  ? <input type="checkbox" checked={c.is_correct} onChange={() => toggleCorrect(i)} />
+                  : <input type="radio" name="correct" checked={c.is_correct} onChange={() => markCorrect(i)} />}
                 <input placeholder={`Choice ${i + 1}`} value={c.text}
                   onChange={(e) => updateChoiceText(i, e.target.value)} />
               </div>
@@ -137,6 +175,16 @@ export default function QuestionEditor({ assessment, onBack }) {
               onChange={(e) => setTolerance(e.target.value)} />
           </div>
         )}
+
+        <details>
+          <summary>Add a diagram or picture (optional)</summary>
+          <textarea placeholder="Paste diagram code starting with <svg ...>" value={svg}
+            onChange={(e) => setSvg(e.target.value)} />
+          {svg.trim().startsWith('<svg') && <QuestionImage value={svg.trim()} maxWidth={240} />}
+          <p>or upload a picture:</p>
+          <input key={fileKey} type="file" accept="image/*"
+            onChange={(e) => setImageFile(e.target.files[0] ?? null)} />
+        </details>
 
         <label>
           Points
