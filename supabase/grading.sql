@@ -1,0 +1,84 @@
+-- 1. Is this attempt still open? (owner, in progress, before deadline + 30s grace)
+create or replace function public.submission_open(p_submission_id bigint)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from submissions s
+    join assessments a on a.id = s.assessment_id
+    where s.id = p_submission_id
+      and s.user_id = auth.uid()
+      and s.status = 'in_progress'
+      and (a.due_at is null or now() <= a.due_at + interval '30 seconds')
+      and (a.time_limit is null or a.time_limit = 0 or not s.timer_used
+           or now() <= s.started_at + make_interval(mins => a.time_limit) + interval '30 seconds')
+  );
+$$;
+
+-- 2. Answers can only be written while the attempt is open
+drop policy if exists "write own answers" on answers;
+drop policy if exists "edit own answers" on answers;
+
+create policy "write own answers" on answers for insert
+  with check (points is null and overridden = false and submission_open(submission_id));
+
+create policy "edit own answers" on answers for update
+  using (submission_open(submission_id))
+  with check (points is null and overridden = false and submission_open(submission_id));
+
+-- 3. Students can't edit their submission directly anymore (no faking start time or timer)
+drop policy if exists "update own open submission" on submissions;
+drop policy if exists "start own submission" on submissions;
+
+create policy "start own submission" on submissions for insert with check (
+  user_id = auth.uid()
+  and grade is null and grade_released = false and status = 'in_progress'
+  and started_at between now() - interval '1 minute' and now() + interval '1 minute'
+  and exists (select 1 from assignments s
+              where s.assessment_id = submissions.assessment_id and s.user_id = auth.uid())
+  -- exams always use the timer; only homework can turn it off
+  and (timer_used or exists (select 1 from assessments a
+                             where a.id = submissions.assessment_id and a.type = 'homework'))
+);
+
+-- 4. Submit + auto-grade in one step, on the server
+create or replace function public.submit_assessment(p_submission_id bigint)
+returns numeric language plpgsql security definer set search_path = public as $$
+declare
+  v_sub submissions;
+  v_has_photo boolean;
+  v_grade numeric;
+begin
+  select * into v_sub from submissions
+  where id = p_submission_id and user_id = auth.uid();
+  if not found then raise exception 'Submission not found'; end if;
+  if v_sub.status <> 'in_progress' then return v_sub.grade; end if;
+
+  -- 1 point per correct MCQ / numeric answer; photo answers wait for the teacher
+  update answers ans set points = case
+      when q.type = 'mcq' then
+        case when exists (select 1 from choices c
+                          where c.id = ans.choice_id and c.is_correct) then 1 else 0 end
+      when q.type = 'numeric' then
+        case when ans.number_value is not null and q.correct_number is not null
+              and abs(ans.number_value - q.correct_number) <= coalesce(q.tolerance, 0)
+             then 1 else 0 end
+      else null
+    end
+  from questions q
+  where q.id = ans.question_id and ans.submission_id = p_submission_id;
+
+  select exists (select 1 from questions
+                 where assessment_id = v_sub.assessment_id and type = 'photo')
+    into v_has_photo;
+
+  select coalesce(sum(points), 0) into v_grade
+  from answers where submission_id = p_submission_id;
+
+  update submissions
+  set status = case when v_has_photo then 'submitted' else 'graded' end,
+      submitted_at = now(),
+      grade = v_grade
+  where id = p_submission_id;
+
+  return v_grade;
+end;
+$$;
