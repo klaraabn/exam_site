@@ -37,6 +37,11 @@ export default function QuestionEditor({ assessment, onBack }) {
     setChoices(choices.map((c, j) => (j === i ? { ...c, text: value } : c)))
   }
 
+  // multiple-answer questions: tick or untick one choice
+  function toggleCorrect(i) {
+    setChoices(choices.map((c, j) => (j === i ? { ...c, is_correct: !c.is_correct } : c)))
+  }
+
   function markCorrect(i) {
     setChoices(choices.map((c, j) => ({ ...c, is_correct: j === i })))
   }
@@ -51,7 +56,13 @@ export default function QuestionEditor({ assessment, onBack }) {
     e.preventDefault()
     setMessage('')
 
-    if (type === 'mcq' && choices.some((c) => c.text.trim() === '')) {
+    const hasChoices = type === 'mcq' || type === 'multi'
+    if (type === 'multi' && !choices.some((c) => c.is_correct)) {
+      setMessage('Tick at least one correct choice')
+      return
+    }
+
+    if (hasChoices && choices.some((c) => c.text.trim() === '')) {
       setMessage('Fill in every choice or remove the empty ones')
       return
     }
@@ -85,7 +96,7 @@ export default function QuestionEditor({ assessment, onBack }) {
     if (error) { setMessage(error.message); return }
 
     // 2. for MCQ, insert its choices linked to that question id
-    if (type === 'mcq') {
+    if (hasChoices) {
       const { error: choiceError } = await supabase.from('choices').insert(
         choices.map((c) => ({ question_id: q.id, text: c.text, is_correct: c.is_correct }))
       )
@@ -112,7 +123,7 @@ export default function QuestionEditor({ assessment, onBack }) {
             <span style={{ whiteSpace: 'pre-wrap' }}>{q.text}</span> [{q.type} · {q.points} pts]
             <button onClick={() => deleteQuestion(q.id)}>Delete</button>
             <QuestionImage value={q.image} maxWidth={240} />
-            {q.type === 'mcq' && (
+            {(q.type === 'mcq' || q.type === 'multi') && (
               <ul>
                 {q.choices.map((c) => (
                   <li key={c.id}>{c.text}{c.is_correct && ' (correct)'}<QuestionImage value={c.image} maxWidth={160} /></li>
@@ -131,17 +142,20 @@ export default function QuestionEditor({ assessment, onBack }) {
           onChange={(e) => setText(e.target.value)} required />
 
         <select value={type} onChange={(e) => setType(e.target.value)}>
-          <option value="mcq">MCQ</option>
+          <option value="mcq">MCQ (one answer)</option>
+          <option value="multi">MCQ (several answers)</option>
           <option value="numeric">Numeric</option>
           <option value="photo">Photo upload</option>
         </select>
 
-        {type === 'mcq' && (
+        {(type === 'mcq' || type === 'multi') && (
           <div>
+            <p>{type === 'multi' ? 'Tick every correct choice:' : 'Select the correct choice:'}</p>
             {choices.map((c, i) => (
               <div key={i}>
-                <input type="radio" name="correct" checked={c.is_correct}
-                  onChange={() => markCorrect(i)} />
+                {type === 'multi'
+                  ? <input type="checkbox" checked={c.is_correct} onChange={() => toggleCorrect(i)} />
+                  : <input type="radio" name="correct" checked={c.is_correct} onChange={() => markCorrect(i)} />}
                 <input placeholder={`Choice ${i + 1}`} value={c.text}
                   onChange={(e) => updateChoiceText(i, e.target.value)} />
               </div>

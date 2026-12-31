@@ -102,6 +102,7 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
       submission_id: submission.id,
       question_id: questionId,
       choice_id: updated.choice_id ?? null,
+      choice_ids: updated.choice_ids ?? null,
       number_value: updated.number_value === '' ? null : updated.number_value ?? null,
       is_flagged: updated.is_flagged ?? false,
       photo_url: updated.photo_url ?? null,
@@ -123,14 +124,18 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
     show(saveError ? `Not saved: ${saveError.message}` : 'Photo uploaded')
   }
 
+  // has the student answered this question? (used by the info box, the navigation and submit)
+  function isAnswered(q) {
+    const a = answers[q.id]
+    if (q.type === 'photo') return !!a?.photo_url
+    if (q.type === 'numeric') return a?.number_value != null && a.number_value !== ''
+    if (q.type === 'multi') return !!a?.choice_ids?.length
+    return !!a?.choice_id
+  }
+
   async function handleSubmit() {
     // warn about questions without an answer (photo questions included)
-    const missing = questions.filter((q) => {
-      const a = answers[q.id]
-      if (q.type === 'photo') return !a?.photo_url
-      if (q.type === 'numeric') return a?.number_value == null || a.number_value === ''
-      return !a?.choice_id
-    }).length
+    const missing = questions.filter((q) => !isAnswered(q)).length
     const warning = missing ? `${missing} question(s) have no answer. ` : ''
     if (!window.confirm(`${warning}Submit now? You will not be able to change your answers.`)) return
     await finishAttempt(submission.id)
@@ -172,61 +177,142 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
     )
   }
 
-  // one question
+  const letters = 'abcdefghijklmnopqrstuvwxyz'
+  const isLast = current === questions.length - 1
+
+  // can the student jump to question i from the navigation panel?
+  function canJump(i) {
+    return !onePerPage || freeNav || i === current
+  }
+
+  function goTo(i) {
+    if (onePerPage) {
+      setCurrent(i)
+      window.scrollTo({ top: 0 })
+    } else {
+      document.getElementById(`question-${i}`)?.scrollIntoView({ behavior: 'smooth' })
+    }
+  }
+
+  // one question, Moodle style: info box on the left, question on the right
   function renderQuestion(q, i) {
     const a = answers[q.id]
     return (
-      <div key={q.id} style={{ marginBottom: 24 }}>
-        <p style={{ whiteSpace: 'pre-wrap' }}><strong>Q{i + 1}.</strong> {q.text} <em>({q.points} pts)</em></p>
-        <QuestionImage value={q.image} />
+      <div key={q.id} id={`question-${i}`} className="qcard">
+        <div className="qinfo">
+          <h3>Question <span>{i + 1}</span></h3>
+          <div>{isAnswered(q) ? 'Answer saved' : 'Not yet answered'}</div>
+          <div>Marked out of {Number(q.points).toFixed(2)}</div>
+          <button type="button" className="flag-btn"
+            onClick={() => saveAnswer(q.id, { is_flagged: !a?.is_flagged })}>
+            {a?.is_flagged ? '\u2691 Remove flag' : '\u2690 Flag question'}
+          </button>
+        </div>
 
-        {q.type === 'mcq' && q.choices.map((c) => (
-          <label key={c.id} style={{ display: 'block' }}>
-            <input type="radio" name={`q${q.id}`}
-              checked={a?.choice_id === c.id}
-              onChange={() => saveAnswer(q.id, { choice_id: c.id })} />
-            <span>{c.text}<QuestionImage value={c.image} maxWidth={260} /></span>
-          </label>
-        ))}
+        <div className="qbody">
+          <p style={{ whiteSpace: 'pre-wrap' }}>{q.text}</p>
+          <QuestionImage value={q.image} />
 
-        {q.type === 'numeric' && (
-          <input type="number" step="any" placeholder="Your answer"
-            value={a?.number_value ?? ''}
-            onChange={(e) => setLocal(q.id, { number_value: e.target.value })}
-            onBlur={(e) => saveAnswer(q.id, {
-              number_value: e.target.value === '' ? null : Number(e.target.value),
-            })} />
-        )}
+          {q.type === 'mcq' && (
+            <>
+              <p className="hint">Select one:</p>
+              {q.choices.map((c, k) => (
+                <label key={c.id} className="opt">
+                  <input type="radio" name={`q${q.id}`}
+                    checked={a?.choice_id === c.id}
+                    onChange={() => saveAnswer(q.id, { choice_id: c.id })} />
+                  <span className="l">{letters[k]}.</span>
+                  <span>{c.text}<QuestionImage value={c.image} maxWidth={220} maxHeight={180} /></span>
+                </label>
+              ))}
+            </>
+          )}
 
-        {q.type === 'photo' && (
-          <div className="photo-buttons">
-            {/* capture="environment" opens the phone's back camera directly */}
-            <label className="file-btn">
-              Take photo
-              <input type="file" accept="image/*" capture="environment" hidden
-                onChange={(e) => uploadPhoto(q.id, e.target.files[0])} />
+          {q.type === 'multi' && (
+            <>
+              <p className="hint">Select one or more:</p>
+              {q.choices.map((c, k) => {
+                const picked = a?.choice_ids ?? []
+                return (
+                  <label key={c.id} className="opt">
+                    <input type="checkbox"
+                      checked={picked.includes(c.id)}
+                      onChange={(e) => saveAnswer(q.id, {
+                        choice_ids: e.target.checked
+                          ? [...picked, c.id]
+                          : picked.filter((id) => id !== c.id),
+                      })} />
+                    <span className="l">{letters[k]}.</span>
+                    <span>{c.text}<QuestionImage value={c.image} maxWidth={220} maxHeight={180} /></span>
+                  </label>
+                )
+              })}
+            </>
+          )}
+
+          {q.type === 'numeric' && (
+            <label className="answer-row">
+              Answer:
+              <input type="number" step="any" style={{ width: 200 }}
+                value={a?.number_value ?? ''}
+                onChange={(e) => setLocal(q.id, { number_value: e.target.value })}
+                onBlur={(e) => saveAnswer(q.id, {
+                  number_value: e.target.value === '' ? null : Number(e.target.value),
+                })} />
             </label>
-            <label className="file-btn secondary">
-              Choose from gallery
-              <input type="file" accept="image/*" hidden
-                onChange={(e) => uploadPhoto(q.id, e.target.files[0])} />
-            </label>
-            {photoStatus[q.id]
-              ? <p>{photoStatus[q.id]}</p>
-              : a?.photo_url && <p>Photo uploaded. Take or choose another to replace it.</p>}
-          </div>
-        )}
+          )}
 
-        <label style={{ display: 'block' }}>
-          <input type="checkbox" checked={a?.is_flagged ?? false}
-            onChange={(e) => saveAnswer(q.id, { is_flagged: e.target.checked })} />
-          Flag this question
-        </label>
+          {q.type === 'photo' && (
+            <div className="photo-buttons">
+              {/* capture="environment" opens the phone's back camera directly */}
+              <label className="file-btn">
+                Take photo
+                <input type="file" accept="image/*" capture="environment" hidden
+                  onChange={(e) => uploadPhoto(q.id, e.target.files[0])} />
+              </label>
+              <label className="file-btn secondary">
+                Choose from gallery
+                <input type="file" accept="image/*" hidden
+                  onChange={(e) => uploadPhoto(q.id, e.target.files[0])} />
+              </label>
+              {photoStatus[q.id]
+                ? <p>{photoStatus[q.id]}</p>
+                : a?.photo_url && <p>Photo uploaded. Take or choose another to replace it.</p>}
+            </div>
+          )}
+        </div>
       </div>
     )
   }
 
-  const isLast = current === questions.length - 1
+  // right-hand panel: timer, numbered buttons, finish link
+  const navPanel = (
+    <aside className="qnav">
+      <div className="nav-card">
+        <h3>Quiz navigation</h3>
+        {secondsLeft !== null && (
+          <div className={`timer ${secondsLeft < 300 ? 'low' : ''}`}>Time left {formatTime(secondsLeft)}</div>
+        )}
+        <div className="nbs">
+          {questions.map((q, i) => {
+            const cls = ['nb']
+            if (isAnswered(q)) cls.push('ans')
+            if (answers[q.id]?.is_flagged) cls.push('flg')
+            if (onePerPage && i === current) cls.push('cur')
+            return (
+              <button key={q.id} type="button" className={cls.join(' ')}
+                disabled={!canJump(i)} onClick={() => goTo(i)}
+                aria-label={`Question ${i + 1}`}>
+                {i + 1}
+              </button>
+            )
+          })}
+        </div>
+        <button type="button" className="link" onClick={handleSubmit}>Finish attempt ...</button>
+        {message && <p className="save-status">{message}</p>}
+      </div>
+    </aside>
+  )
 
   return (
     <div>
@@ -234,35 +320,28 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
       {assessment.attachment_path && (
         <p><FileLink bucket="assessment-files" path={assessment.attachment_path} label="Open the homework file" /></p>
       )}
-      {secondsLeft !== null && <p><strong>Time left: {formatTime(secondsLeft)}</strong></p>}
-      {message && <p>{message}</p>}
 
-      {onePerPage ? (
+      <div className="attempt">
         <div>
-          {freeNav && (
-            <div>
-              {questions.map((q, i) => (
-                <button key={q.id} onClick={() => setCurrent(i)}>
-                  {i + 1}{answers[q.id]?.is_flagged ? ' (flag)' : ''}
-                </button>
-              ))}
-            </div>
-          )}
+          {onePerPage
+            ? renderQuestion(questions[current], current)
+            : questions.map((q, i) => renderQuestion(q, i))}
 
-          {renderQuestion(questions[current], current)}
-
-          {freeNav && current > 0 && (
-            <button onClick={() => setCurrent(current - 1)}>Previous</button>
-          )}
-          {!isLast && <button onClick={() => setCurrent(current + 1)}>Next</button>}
-          {(isLast || freeNav) && <button onClick={handleSubmit}>Submit</button>}
+          <div className="page-nav">
+            <span>
+              {onePerPage && freeNav && current > 0 && (
+                <button type="button" className="secondary-btn" onClick={() => goTo(current - 1)}>Previous page</button>
+              )}
+            </span>
+            <span>
+              {onePerPage && !isLast
+                ? <button type="button" onClick={() => goTo(current + 1)}>Next page</button>
+                : <button type="button" onClick={handleSubmit}>Finish attempt ...</button>}
+            </span>
+          </div>
         </div>
-      ) : (
-        <div>
-          {questions.map((q, i) => renderQuestion(q, i))}
-          <button onClick={handleSubmit}>Submit</button>
-        </div>
-      )}
+        {navPanel}
+      </div>
     </div>
   )
 }

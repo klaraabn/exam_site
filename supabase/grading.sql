@@ -62,6 +62,18 @@ begin
       when q.type = 'mcq' then
         case when exists (select 1 from choices c
                           where c.id = ans.choice_id and c.is_correct) then q.points else 0 end
+      when q.type = 'multi' then
+        -- like Moodle: +1/k per correct choice picked, -1/(n-k) per wrong one, kept between 0 and 1
+        round(q.points * greatest(0, least(1,
+          (select count(*) from choices c
+           where c.question_id = q.id and c.is_correct
+             and c.id = any(coalesce(ans.choice_ids, '{}')))::numeric
+          / greatest(1, (select count(*) from choices c where c.question_id = q.id and c.is_correct))
+          - (select count(*) from choices c
+             where c.question_id = q.id and not c.is_correct
+               and c.id = any(coalesce(ans.choice_ids, '{}')))::numeric
+          / greatest(1, (select count(*) from choices c where c.question_id = q.id and not c.is_correct))
+        )), 2)
       when q.type = 'numeric' then
         case when ans.number_value is not null and q.correct_number is not null
               and abs(ans.number_value - q.correct_number) <= coalesce(q.tolerance, 0)

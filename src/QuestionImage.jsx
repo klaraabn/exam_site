@@ -4,7 +4,7 @@ import { supabase } from './supabaseClient'
 // shows a question's or a choice's image. "value" is either:
 //  - SVG code (a diagram, e.g. made by Claude), shown through <img> so no script inside it can run
 //  - "storage:<path>" for a picture uploaded to the private question-images bucket
-export default function QuestionImage({ value, maxWidth = 480 }) {
+export default function QuestionImage({ value, maxWidth = 360, maxHeight = 300 }) {
   const isStorage = value?.startsWith('storage:')
   const [url, setUrl] = useState(null)
 
@@ -22,8 +22,10 @@ export default function QuestionImage({ value, maxWidth = 480 }) {
   if (!src) return <p>Loading image...</p>
 
   return (
+    // fits inside maxWidth x maxHeight, keeps its proportions, never wider than the question box
     <img src={src} alt="" style={{
-      display: 'block', maxWidth: '100%', width: maxWidth, height: 'auto',
+      display: 'block', width: '100%', maxWidth, maxHeight, height: 'auto',
+      objectFit: 'contain', objectPosition: 'left center',
       margin: '8px 0', background: '#fff', borderRadius: 8,
     }} />
   )

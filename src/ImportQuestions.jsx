@@ -5,6 +5,7 @@ import { supabase } from './supabaseClient'
 const PROMPT = `Write questions for my students as a JSON array only (no other text).
 Each item is one of:
 {"type": "mcq", "text": "question", "points": 1, "choices": [{"text": "answer", "correct": true}, {"text": "answer", "correct": false}]}
+{"type": "multi", "text": "question with several correct answers", "points": 2, "choices": [{"text": "answer", "correct": true}, {"text": "answer", "correct": true}, {"text": "answer", "correct": false}]}
 {"type": "numeric", "text": "question", "points": 2, "answer": 2.33, "tolerance": 0.01}
 {"type": "photo", "text": "instruction for the photo of their work", "points": 5}
 Optional "svg" on a question, or on a choice, for a diagram: complete SVG code with a viewBox, black lines on white, no scripts. Example choice: {"text": "Diagram A", "svg": "<svg ...>...</svg>", "correct": false}
@@ -15,17 +16,19 @@ Topic and number of questions: `
 function checkQuestion(q, i) {
   const n = `Question ${i + 1}`
   if (!q || typeof q !== 'object') return `${n}: not an object`
-  if (!['mcq', 'numeric', 'photo'].includes(q.type)) return `${n}: type must be mcq, numeric or photo`
+  if (!['mcq', 'multi', 'numeric', 'photo'].includes(q.type)) return `${n}: type must be mcq, multi, numeric or photo`
   if (!q.text || typeof q.text !== 'string') return `${n}: missing "text"`
   if (q.points !== undefined && (typeof q.points !== 'number' || q.points < 0)) return `${n}: "points" must be a number`
-  if (q.type === 'mcq') {
+  if (q.type === 'mcq' || q.type === 'multi') {
     if (!Array.isArray(q.choices) || q.choices.length < 2) return `${n}: needs at least 2 choices`
     if (q.choices.some((c) => !c.text)) return `${n}: every choice needs "text"`
-    if (q.choices.filter((c) => c.correct === true).length !== 1) return `${n}: needs exactly one correct choice`
+    const correct = q.choices.filter((c) => c.correct === true).length
+    if (q.type === 'mcq' && correct !== 1) return `${n}: needs exactly one correct choice`
+    if (q.type === 'multi' && correct < 1) return `${n}: needs at least one correct choice`
   }
   if (q.type === 'numeric' && typeof q.answer !== 'number') return `${n}: "answer" must be a number`
   if (q.svg !== undefined && !String(q.svg).trim().startsWith('<svg')) return `${n}: "svg" must start with <svg`
-  if (q.type === 'mcq' && q.choices.some((c) => c.svg !== undefined && !String(c.svg).trim().startsWith('<svg'))) return `${n}: a choice's "svg" must start with <svg`
+  if ((q.type === 'mcq' || q.type === 'multi') && q.choices.some((c) => c.svg !== undefined && !String(c.svg).trim().startsWith('<svg'))) return `${n}: a choice's "svg" must start with <svg`
   return null
 }
 
@@ -79,7 +82,7 @@ export default function ImportQuestions({ assessmentId, onImported }) {
 
       if (error) { setMessage(`Question ${i + 1}: ${error.message}`); setBusy(false); onImported?.(); return }
 
-      if (q.type === 'mcq') {
+      if (q.type === 'mcq' || q.type === 'multi') {
         const { error: choiceError } = await supabase.from('choices').insert(
           q.choices.map((c) => ({
             question_id: saved.id,

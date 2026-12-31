@@ -23,7 +23,7 @@ create table questions (
   id bigint generated always as identity primary key,
   assessment_id bigint not null references assessments(id) on delete cascade,
   text text not null,
-  type text not null check (type in ('mcq', 'numeric', 'photo')),
+  type text not null check (type in ('mcq', 'multi', 'numeric', 'photo')),
   correct_number numeric,
   tolerance numeric default 0,
   points numeric not null default 1,  -- maximum points for this question
@@ -63,6 +63,7 @@ create table answers (
   submission_id bigint not null references submissions(id) on delete cascade,
   question_id bigint not null references questions(id) on delete cascade,
   choice_id bigint references choices(id),
+  choice_ids bigint[],                -- picked choices for 'multi' questions
   number_value numeric,
   photo_url text,
   is_flagged boolean not null default false,
