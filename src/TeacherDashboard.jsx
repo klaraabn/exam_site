@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import CreateAssessment from './CreateAssessment'
 import QuestionEditor from './QuestionEditor'
+import Results from './Results'
 
 export default function TeacherDashboard() {
   const [assessments, setAssessments] = useState([])
   const [selected, setSelected] = useState(null)
+  const [mode, setMode] = useState('questions')   // 'questions' or 'results'
   const [refresh, setRefresh] = useState(0)
 
   useEffect(() => {
@@ -13,8 +15,16 @@ export default function TeacherDashboard() {
       .then(({ data }) => setAssessments(data ?? []))
   }, [refresh])
 
-  if (selected) {
+  if (selected && mode === 'questions') {
     return <QuestionEditor assessment={selected} onBack={() => setSelected(null)} />
+  }
+  if (selected && mode === 'results') {
+    return <Results assessment={selected} onBack={() => setSelected(null)} />
+  }
+
+  function open(a, m) {
+    setSelected(a)
+    setMode(m)
   }
 
   return (
@@ -25,7 +35,9 @@ export default function TeacherDashboard() {
       <ul>
         {assessments.map((a) => (
           <li key={a.id}>
-            <button onClick={() => setSelected(a)}>{a.title} ({a.type})</button>
+            {a.title} ({a.type}){' '}
+            <button onClick={() => open(a, 'questions')}>Questions</button>
+            <button onClick={() => open(a, 'results')}>Results</button>
           </li>
         ))}
       </ul>
