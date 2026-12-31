@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import AssignStudents from './AssignStudents'
+import AttachmentUpload from './AttachmentUpload'
+import EditAssessment from './EditAssessment'
+
 const emptyChoices = () => [
   { text: '', is_correct: true },
   { text: '', is_correct: false },
 ]
 
 export default function QuestionEditor({ assessment, onBack }) {
+  const [info, setInfo] = useState(assessment)   // latest settings, updated after editing
   const [questions, setQuestions] = useState([])
   const [refresh, setRefresh] = useState(0)
   const [text, setText] = useState('')
@@ -73,8 +77,10 @@ export default function QuestionEditor({ assessment, onBack }) {
   return (
     <div>
       <button onClick={onBack}>Back</button>
-      <h2>{assessment.title}: questions</h2>
+      <h2>{info.title}: questions</h2>
+      <EditAssessment assessment={info} onSaved={setInfo} />
       <AssignStudents assessmentId={assessment.id} />
+      <AttachmentUpload assessment={assessment} />
       <ol>
         {questions.map((q) => (
           <li key={q.id}>
