@@ -176,3 +176,31 @@ tr:last-child td { border-bottom: none; }
 @media (max-width: 600px) {
   .qcard { grid-template-columns: 1fr; }
 }
+
+/* destructive actions */
+.danger-btn { background: #fbe9e7; color: #ca3120; }
+.danger-btn:hover { background: #f7d6d2; }
+
+/* ---------- review (correction) ---------- */
+.review-summary { margin-bottom: 16px; }
+.review-summary td:first-child { font-weight: 600; width: 170px; }
+.opt.right { background: #e8f3e7; }
+.opt.wrong { background: #fbe9e7; }
+.mark { margin-left: 6px; font-weight: 700; }
+.mark.ok { color: #357a32; }
+.mark.bad { color: #ca3120; }
+.feedback { margin-top: 12px; border-radius: 8px; padding: 10px 12px; }
+.feedback:empty { display: none; }
+.feedback.ok { background: #e8f3e7; }
+.feedback.part { background: #fdf2e1; }
+.feedback.bad { background: #fbe9e7; }
+.feedback.neutral { background: #eef2fb; }
+.right-answer { margin-top: 6px; font-weight: 600; }
+
+/* teacher's correction on an answer */
+.correction-box {
+  margin-top: 10px; padding: 10px 12px; border-radius: 8px;
+  background: #fff8e6; border: 1px solid #f1dfae;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.correction-box p { margin: 0; }

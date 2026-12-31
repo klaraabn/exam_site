@@ -16,7 +16,8 @@ create table assessments (
   layout text not null default 'single_page'
     check (layout in ('single_page', 'one_per_page')),
   free_navigation boolean not null default true,
-  attachment_path text       -- optional PDF/image in the assessment-files bucket
+  attachment_path text,      -- optional PDF/image in the assessment-files bucket
+  review_released boolean not null default false   -- students can see the correction
 );
 
 create table questions (
@@ -27,7 +28,8 @@ create table questions (
   correct_number numeric,
   tolerance numeric default 0,
   points numeric not null default 1,  -- maximum points for this question
-  image text                          -- SVG code or 'storage:<path>' (optional)
+  image text,                         -- SVG code or 'storage:<path>' (optional)
+  explanation text                    -- shown in the correction (optional)
 );
 
 create table choices (
@@ -69,5 +71,7 @@ create table answers (
   is_flagged boolean not null default false,
   points numeric,
   overridden boolean not null default false,
+  teacher_file text,                  -- teacher's uploaded correction (corrections bucket)
+  teacher_comment text,               -- teacher's comment for the student
   unique (submission_id, question_id)
 );

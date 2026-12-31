@@ -8,6 +8,7 @@ Each item is one of:
 {"type": "multi", "text": "question with several correct answers", "points": 2, "choices": [{"text": "answer", "correct": true}, {"text": "answer", "correct": true}, {"text": "answer", "correct": false}]}
 {"type": "numeric", "text": "question", "points": 2, "answer": 2.33, "tolerance": 0.01}
 {"type": "photo", "text": "instruction for the photo of their work", "points": 5}
+Optional "explanation" on every question: a short explanation of the correct answer, shown to students in the correction.
 Optional "svg" on a question, or on a choice, for a diagram: complete SVG code with a viewBox, black lines on white, no scripts. Example choice: {"text": "Diagram A", "svg": "<svg ...>...</svg>", "correct": false}
 MCQ: exactly one correct choice, and the correct one should not always be first or the longest.
 Topic and number of questions: `
@@ -78,6 +79,7 @@ export default function ImportQuestions({ assessmentId, onImported }) {
         correct_number: q.type === 'numeric' ? q.answer : null,
         tolerance: q.type === 'numeric' ? (q.tolerance ?? 0) : 0,
         image: q.svg ? String(q.svg).trim() : null,
+        explanation: q.explanation ? String(q.explanation) : null,
       }).select().single()
 
       if (error) { setMessage(`Question ${i + 1}: ${error.message}`); setBusy(false); onImported?.(); return }
