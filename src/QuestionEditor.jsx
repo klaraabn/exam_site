@@ -21,6 +21,7 @@ export default function QuestionEditor({ assessment, onBack }) {
   const [correctNumber, setCorrectNumber] = useState('')
   const [tolerance, setTolerance] = useState('0')
   const [maxPoints, setMaxPoints] = useState('1')
+  const [explanation, setExplanation] = useState('')
   const [svg, setSvg] = useState('')             // optional diagram code
   const [imageFile, setImageFile] = useState(null) // optional picture to upload
   const [fileKey, setFileKey] = useState(0)        // resets the file input after adding
@@ -91,6 +92,7 @@ export default function QuestionEditor({ assessment, onBack }) {
       tolerance: type === 'numeric' ? Number(tolerance || 0) : 0,
       points: Number(maxPoints || 1),
       image,
+      explanation: explanation.trim() || null,
     }).select().single()
 
     if (error) { setMessage(error.message); return }
@@ -104,7 +106,7 @@ export default function QuestionEditor({ assessment, onBack }) {
     }
 
     setText(''); setChoices(emptyChoices()); setCorrectNumber(''); setTolerance('0'); setMaxPoints('1')
-    setSvg(''); setImageFile(null); setFileKey((k) => k + 1)
+    setSvg(''); setImageFile(null); setFileKey((k) => k + 1); setExplanation('')
     setMessage('Question added')
     setRefresh((r) => r + 1)
   }
@@ -185,6 +187,9 @@ export default function QuestionEditor({ assessment, onBack }) {
           <input key={fileKey} type="file" accept="image/*"
             onChange={(e) => setImageFile(e.target.files[0] ?? null)} />
         </details>
+
+        <textarea placeholder="Explanation shown in the correction (optional)" value={explanation}
+          onChange={(e) => setExplanation(e.target.value)} />
 
         <label>
           Points

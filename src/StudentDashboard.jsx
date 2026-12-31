@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import TakeAssessment from './TakeAssessment'
+import ReviewAttempt from './ReviewAttempt'
 
 function availability(a) {
   const now = new Date()
@@ -13,6 +14,7 @@ export default function StudentDashboard({ userId }) {
   const [assessments, setAssessments] = useState([])
   const [submissions, setSubmissions] = useState([])
   const [selected, setSelected] = useState(null)
+  const [reviewing, setReviewing] = useState(null)
   const [refresh, setRefresh] = useState(0)
 
   useEffect(() => {
@@ -21,6 +23,10 @@ export default function StudentDashboard({ userId }) {
     supabase.from('submissions').select('*').eq('user_id', userId)
       .then(({ data }) => setSubmissions(data ?? []))
   }, [userId, refresh])
+
+  if (reviewing) {
+    return <ReviewAttempt assessment={reviewing} onBack={() => setReviewing(null)} />
+  }
 
   if (selected) {
     return (
@@ -35,7 +41,13 @@ export default function StudentDashboard({ userId }) {
   function status(a) {
     const sub = submissions.find((s) => s.assessment_id === a.id)
     if (sub && sub.status !== 'in_progress') {
-      return sub.grade_released ? `Grade: ${sub.grade}` : 'Submitted, waiting for grade'
+      const text = sub.grade_released ? `Grade: ${sub.grade}` : 'Submitted, waiting for grade'
+      return (
+        <>
+          {text}{' '}
+          {a.review_released && <button onClick={() => setReviewing(a)}>Review</button>}
+        </>
+      )
     }
     const state = availability(a)
     if (state === 'not_open') return 'Not open yet'
