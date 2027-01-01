@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import FileLink from './FileLink'
 import QuestionImage from './QuestionImage'
+import AnswerPhotos, { photosOf } from './AnswerPhotos'
 
 // when must this attempt end? (time limit and/or due date; null = never)
 function getDeadline(assessment, sub) {
@@ -106,28 +107,43 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
       number_value: updated.number_value === '' ? null : updated.number_value ?? null,
       is_flagged: updated.is_flagged ?? false,
       photo_url: updated.photo_url ?? null,
+      photo_urls: updated.photo_urls ?? null,
     }, { onConflict: 'submission_id,question_id' })
     setMessage(error ? `Not saved: ${error.message}` : 'Saved')
     return error
   }
 
-  // upload a photo to Storage, then save its path as the answer
-  async function uploadPhoto(questionId, file) {
-    if (!file) return
+  // upload one or more photos to Storage, then add their paths to the answer
+  async function uploadPhotos(questionId, fileList) {
+    const files = [...(fileList ?? [])]
+    if (!files.length) return
     const show = (text) => setPhotoStatus((s) => ({ ...s, [questionId]: text }))
-    show('Uploading...')
-    const ext = file.name.split('.').pop()
-    const path = `${submission.id}/${questionId}-${Date.now()}.${ext}`
-    const { error } = await supabase.storage.from('answer-photos').upload(path, file)
-    if (error) { show(`Upload failed: ${error.message}`); return }
-    const saveError = await saveAnswer(questionId, { photo_url: path })
-    show(saveError ? `Not saved: ${saveError.message}` : 'Photo uploaded')
+    const added = []
+    for (let i = 0; i < files.length; i++) {
+      show(`Uploading ${i + 1} / ${files.length}...`)
+      const ext = files[i].name.split('.').pop()
+      const path = `${submission.id}/${questionId}-${Date.now()}-${i}.${ext}`
+      const { error } = await supabase.storage.from('answer-photos').upload(path, files[i])
+      if (error) { show(`Upload failed: ${error.message}`); break }
+      added.push(path)
+    }
+    if (!added.length) return
+    const all = [...photosOf(answers[questionId]), ...added]
+    const saveError = await saveAnswer(questionId, { photo_urls: all })
+    show(saveError ? `Not saved: ${saveError.message}` : `${all.length} photo(s) uploaded`)
+  }
+
+  // take one photo off the answer (the file stays in storage)
+  async function removePhoto(questionId, path) {
+    const rest = photosOf(answers[questionId]).filter((p) => p !== path)
+    await saveAnswer(questionId, { photo_urls: rest, photo_url: null })
+    setPhotoStatus((s) => ({ ...s, [questionId]: `${rest.length} photo(s) uploaded` }))
   }
 
   // has the student answered this question? (used by the info box, the navigation and submit)
   function isAnswered(q) {
     const a = answers[q.id]
-    if (q.type === 'photo') return !!a?.photo_url
+    if (q.type === 'photo') return photosOf(a).length > 0
     if (q.type === 'numeric') return a?.number_value != null && a.number_value !== ''
     if (q.type === 'multi') return !!a?.choice_ids?.length
     return !!a?.choice_id
@@ -268,16 +284,19 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
               <label className="file-btn">
                 Take photo
                 <input type="file" accept="image/*" capture="environment" hidden
-                  onChange={(e) => uploadPhoto(q.id, e.target.files[0])} />
+                  onChange={(e) => { uploadPhotos(q.id, e.target.files); e.target.value = '' }} />
               </label>
               <label className="file-btn secondary">
                 Choose from gallery
-                <input type="file" accept="image/*" hidden
-                  onChange={(e) => uploadPhoto(q.id, e.target.files[0])} />
+                <input type="file" accept="image/*" multiple hidden
+                  onChange={(e) => { uploadPhotos(q.id, e.target.files); e.target.value = '' }} />
               </label>
-              {photoStatus[q.id]
-                ? <p>{photoStatus[q.id]}</p>
-                : a?.photo_url && <p>Photo uploaded. Take or choose another to replace it.</p>}
+              <p>
+                {photoStatus[q.id] ?? (photosOf(a).length
+                  ? `${photosOf(a).length} photo(s) uploaded. Add more pages if needed.`
+                  : 'You can add several photos, one per page of your work.')}
+              </p>
+              <AnswerPhotos paths={photosOf(a)} onRemove={(p) => removePhoto(q.id, p)} />
             </div>
           )}
         </div>

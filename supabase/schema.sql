@@ -67,7 +67,8 @@ create table answers (
   choice_id bigint references choices(id),
   choice_ids bigint[],                -- picked choices for 'multi' questions
   number_value numeric,
-  photo_url text,
+  photo_url text,                     -- (older single photo)
+  photo_urls text[],                  -- all photos of a photo answer
   is_flagged boolean not null default false,
   points numeric,
   overridden boolean not null default false,

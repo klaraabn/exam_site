@@ -2,16 +2,9 @@ import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import QuestionImage from './QuestionImage'
 import FileLink from './FileLink'
+import AnswerPhotos, { photosOf } from './AnswerPhotos'
 
 
-function PhotoLink({ path }) {
-  const [url, setUrl] = useState(null)
-  useEffect(() => {
-    supabase.storage.from('answer-photos').createSignedUrl(path, 3600)
-      .then(({ data }) => setUrl(data?.signedUrl))
-  }, [path])
-  return url ? <a href={url} target="_blank">View photo</a> : 'Loading photo...'
-}
 const statusLabel = {
   in_progress: 'In progress',
   submitted: 'Needs grading',
@@ -127,7 +120,7 @@ export default function Results({ assessment, onBack }) {
       return picked.length ? picked.join(', ') : 'No answer'
     }
     if (q.type === 'numeric') return a.number_value ?? 'No answer'
-       return a.photo_url ? <PhotoLink path={a.photo_url} /> : 'No photo'
+    return photosOf(a).length ? <AnswerPhotos paths={photosOf(a)} /> : 'No photo'
   }
 
   function correctAnswer(q) {
@@ -161,7 +154,7 @@ export default function Results({ assessment, onBack }) {
               <li key={q.id} style={{ marginBottom: 16 }}>
                 <p style={{ whiteSpace: 'pre-wrap' }}>{q.text} {a?.is_flagged && '(flagged)'}</p>
                 <QuestionImage value={q.image} maxWidth={320} />
-                <p>Student: {studentAnswer(q, a)}</p>
+                <div>Student: {studentAnswer(q, a)}</div>
                 <p>Correct: {correctAnswer(q)}</p>
                 {q.explanation && <p className="hint" style={{ whiteSpace: 'pre-wrap' }}>Explanation: {q.explanation}</p>}
                 <label>

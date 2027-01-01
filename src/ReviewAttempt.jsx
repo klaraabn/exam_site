@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import QuestionImage from './QuestionImage'
 import FileLink from './FileLink'
+import AnswerPhotos, { photosOf } from './AnswerPhotos'
 
 const letters = 'abcdefghijklmnopqrstuvwxyz'
 const fmt = (n) => Number(n ?? 0).toFixed(2)
@@ -75,7 +76,7 @@ export default function ReviewAttempt({ assessment, onBack }) {
         const a = q.answer
         const f = fraction(q)
         const state = q.type === 'photo'
-          ? (a?.points != null ? 'Graded by your teacher' : (a?.photo_url ? 'Answer submitted' : 'Not answered'))
+          ? (a?.points != null ? 'Graded by your teacher' : (photosOf(a).length ? 'Answer submitted' : 'Not answered'))
           : !a ? 'Not answered' : f >= 0.999 ? 'Correct' : f > 0 ? 'Partially correct' : 'Incorrect'
         const tone = q.type === 'photo' ? 'neutral' : f >= 0.999 ? 'ok' : f > 0 ? 'part' : 'bad'
 
@@ -115,8 +116,8 @@ export default function ReviewAttempt({ assessment, onBack }) {
               )}
 
               {q.type === 'photo' && (
-                a?.photo_url
-                  ? <p><FileLink bucket="answer-photos" path={a.photo_url} label="View your photo" /></p>
+                photosOf(a).length
+                  ? <AnswerPhotos paths={photosOf(a)} />
                   : <p>No photo uploaded</p>
               )}
 
