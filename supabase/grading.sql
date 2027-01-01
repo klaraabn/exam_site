@@ -8,7 +8,8 @@ returns boolean language sql stable security definer set search_path = public as
       and s.user_id = auth.uid()
       and s.status = 'in_progress'
       and (a.due_at is null or now() <= a.due_at + interval '30 seconds')
-      and (a.time_limit is null or a.time_limit = 0 or not s.timer_used
+      -- the time limit only closes exams; a homework stays open until its due date
+      and (a.type = 'homework' or a.time_limit is null or a.time_limit = 0 or not s.timer_used
            or now() <= s.started_at + make_interval(mins => a.time_limit) + interval '30 seconds')
   );
 $$;
