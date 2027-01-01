@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from './supabaseClient'
 import FileLink from './FileLink'
 import QuestionImage from './QuestionImage'
@@ -20,8 +20,22 @@ async function finishAttempt(submissionId) {
   if (error) alert('Submit failed: ' + error.message)
 }
 
+// is the end set by the time limit (a real timer) or only by the due date?
+function deadlineKind(assessment, sub) {
+  if (!assessment.time_limit || !sub.timer_used) return 'due'
+  const limitEnd = new Date(sub.started_at).getTime() + assessment.time_limit * 60000
+  return !assessment.due_at || limitEnd <= new Date(assessment.due_at).getTime() ? 'limit' : 'due'
+}
+
+// 75 -> "1:15", 3725 -> "1:02:05", 226100 -> "2 days 14:48:20"
 function formatTime(s) {
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+  const d = Math.floor(s / 86400)
+  const h = Math.floor((s % 86400) / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const sec = String(s % 60).padStart(2, '0')
+  if (d > 0) return `${d} day${d > 1 ? 's' : ''} ${h}:${String(m).padStart(2, '0')}:${sec}`
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${sec}`
+  return `${m}:${sec}`
 }
 
 export default function TakeAssessment({ assessment, userId, onDone }) {
@@ -34,6 +48,11 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
   const [secondsLeft, setSecondsLeft] = useState(null)
   const [message, setMessage] = useState('')
   const [photoStatus, setPhotoStatus] = useState({})   // { questionId: message shown under the photo buttons }
+
+  // always the latest answers, so saves that run a bit later never use an old copy
+  const answersRef = useRef({})
+  // numbers typed but not saved yet: { questionId: timeout }
+  const pendingRef = useRef({})
 
   const isExam = assessment.type === 'exam'
   const onePerPage = assessment.layout === 'one_per_page'
@@ -54,8 +73,14 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
           .eq('submission_id', sub.id)
         const map = {}
         for (const a of ans ?? []) map[a.question_id] = a
+        answersRef.current = map
         setAnswers(map)
         setSubmission(sub)
+        // come back to the page the student was on
+        try {
+          const page = Number(localStorage.getItem(`exam-page-${sub.id}`))
+          if (page > 0 && page < (qs ?? []).length) setCurrent(page)
+        } catch { /* storage unavailable: start on page 1 */ }
       }
       setLoaded(true)
     }
@@ -79,6 +104,23 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
     return () => clearInterval(id)
   }, [submission, assessment, onDone])
 
+  // remember which page the student is on, to come back to it later
+  useEffect(() => {
+    if (!submission) return
+    try { localStorage.setItem(`exam-page-${submission.id}`, String(current)) } catch { /* ignore */ }
+  }, [submission, current])
+
+  // leaving the tab, locking the phone or closing the page: save what is still waiting
+  useEffect(() => {
+    const onHide = () => { if (document.visibilityState === 'hidden') flushPending() }
+    document.addEventListener('visibilitychange', onHide)
+    window.addEventListener('pagehide', flushPending)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      window.removeEventListener('pagehide', flushPending)
+    }
+  })
+
   // start a new attempt
   async function start() {
     const { data, error } = await supabase.from('submissions').insert({
@@ -90,15 +132,17 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
     setSubmission(data)
   }
 
-  // update the screen only (used while typing a number)
+  // update the screen only
   function setLocal(questionId, changes) {
-    setAnswers({ ...answers, [questionId]: { ...answers[questionId], ...changes } })
+    const updated = { ...answersRef.current[questionId], ...changes }
+    answersRef.current = { ...answersRef.current, [questionId]: updated }
+    setAnswers(answersRef.current)
   }
 
   // update the screen AND save to the database (autosave)
   async function saveAnswer(questionId, changes) {
-    const updated = { ...answers[questionId], ...changes }
-    setAnswers({ ...answers, [questionId]: updated })
+    setLocal(questionId, changes)
+    const updated = answersRef.current[questionId]
     const { error } = await supabase.from('answers').upsert({
       submission_id: submission.id,
       question_id: questionId,
@@ -111,6 +155,27 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
     }, { onConflict: 'submission_id,question_id' })
     setMessage(error ? `Not saved: ${error.message}` : 'Saved')
     return error
+  }
+
+  // numbers: save while typing, 0.8 s after the last key (no need to click outside)
+  function typeNumber(questionId, value) {
+    setLocal(questionId, { number_value: value })
+    clearTimeout(pendingRef.current[questionId])
+    pendingRef.current[questionId] = setTimeout(() => {
+      delete pendingRef.current[questionId]
+      saveAnswer(questionId, { number_value: value === '' ? null : Number(value) })
+    }, 800)
+  }
+
+  // save every number still waiting, right now
+  function flushPending() {
+    const waiting = Object.keys(pendingRef.current)
+    return Promise.all(waiting.map((id) => {
+      clearTimeout(pendingRef.current[id])
+      delete pendingRef.current[id]
+      const v = answersRef.current[id]?.number_value
+      return saveAnswer(Number(id), { number_value: v === '' || v == null ? null : Number(v) })
+    }))
   }
 
   // upload one or more photos to Storage, then add their paths to the answer
@@ -128,14 +193,14 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
       added.push(path)
     }
     if (!added.length) return
-    const all = [...photosOf(answers[questionId]), ...added]
+    const all = [...photosOf(answersRef.current[questionId]), ...added]
     const saveError = await saveAnswer(questionId, { photo_urls: all })
     show(saveError ? `Not saved: ${saveError.message}` : `${all.length} photo(s) uploaded`)
   }
 
   // take one photo off the answer (the file stays in storage)
   async function removePhoto(questionId, path) {
-    const rest = photosOf(answers[questionId]).filter((p) => p !== path)
+    const rest = photosOf(answersRef.current[questionId]).filter((p) => p !== path)
     await saveAnswer(questionId, { photo_urls: rest, photo_url: null })
     setPhotoStatus((s) => ({ ...s, [questionId]: `${rest.length} photo(s) uploaded` }))
   }
@@ -154,6 +219,7 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
     const missing = questions.filter((q) => !isAnswered(q)).length
     const warning = missing ? `${missing} question(s) have no answer. ` : ''
     if (!window.confirm(`${warning}Submit now? You will not be able to change your answers.`)) return
+    await flushPending()
     await finishAttempt(submission.id)
     onDone()
   }
@@ -271,10 +337,14 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
               Answer:
               <input type="number" step="any" style={{ width: 200 }}
                 value={a?.number_value ?? ''}
-                onChange={(e) => setLocal(q.id, { number_value: e.target.value })}
-                onBlur={(e) => saveAnswer(q.id, {
-                  number_value: e.target.value === '' ? null : Number(e.target.value),
-                })} />
+                onChange={(e) => typeNumber(q.id, e.target.value)}
+                onBlur={(e) => {
+                  clearTimeout(pendingRef.current[q.id])
+                  delete pendingRef.current[q.id]
+                  saveAnswer(q.id, {
+                    number_value: e.target.value === '' ? null : Number(e.target.value),
+                  })
+                }} />
             </label>
           )}
 
@@ -310,7 +380,9 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
       <div className="nav-card">
         <h3>Quiz navigation</h3>
         {secondsLeft !== null && (
-          <div className={`timer ${secondsLeft < 300 ? 'low' : ''}`}>Time left {formatTime(secondsLeft)}</div>
+          <div className={`timer ${secondsLeft < 300 ? 'low' : ''}`}>
+            {deadlineKind(assessment, submission) === 'limit' ? 'Time left' : 'Due in'} {formatTime(secondsLeft)}
+          </div>
         )}
         <div className="nbs">
           {questions.map((q, i) => {
