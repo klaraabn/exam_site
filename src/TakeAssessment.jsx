@@ -4,10 +4,11 @@ import FileLink from './FileLink'
 import QuestionImage from './QuestionImage'
 import AnswerPhotos, { photosOf } from './AnswerPhotos'
 
-// when must this attempt end? (time limit and/or due date; null = never)
+// when must this attempt end? (null = never)
+// exam: time limit and/or due date. homework: only the due date (its timer is a guide).
 function getDeadline(assessment, sub) {
   const times = []
-  if (assessment.time_limit && sub.timer_used) {
+  if (assessment.type === 'exam' && assessment.time_limit && sub.timer_used) {
     times.push(new Date(sub.started_at).getTime() + assessment.time_limit * 60000)
   }
   if (assessment.due_at) times.push(new Date(assessment.due_at).getTime())
@@ -18,6 +19,12 @@ function getDeadline(assessment, sub) {
 async function finishAttempt(submissionId) {
   const { error } = await supabase.rpc('submit_assessment', { p_submission_id: submissionId })
   if (error) alert('Submit failed: ' + error.message)
+}
+
+// homework timer: when the suggested time is over (null = no timer)
+function homeworkTimerEnd(assessment, sub) {
+  if (assessment.type !== 'homework' || !assessment.time_limit || !sub.timer_used) return null
+  return new Date(sub.started_at).getTime() + assessment.time_limit * 60000
 }
 
 // is the end set by the time limit (a real timer) or only by the due date?
@@ -46,6 +53,7 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
   const [current, setCurrent] = useState(0)        // for one-per-page
   const [useTimer, setUseTimer] = useState(true)   // homework choice
   const [secondsLeft, setSecondsLeft] = useState(null)
+  const [timerLeft, setTimerLeft] = useState(null)   // homework timer (a guide, never submits)
   const [message, setMessage] = useState('')
   const [photoStatus, setPhotoStatus] = useState({})   // { questionId: message shown under the photo buttons }
 
@@ -87,18 +95,23 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
     load()
   }, [assessment.id, userId])
 
-  // 2. timer: tick every second, auto-submit at 0
+  // 2. timers: tick every second. Only the real deadline submits;
+  //    a homework timer just counts down, the homework stays open until its due date.
   useEffect(() => {
     if (!submission || submission.status !== 'in_progress') return
     const end = getDeadline(assessment, submission)
-    if (!end) return
+    const hwEnd = homeworkTimerEnd(assessment, submission)
+    if (!end && !hwEnd) return
 
     const id = setInterval(() => {
-      const left = Math.max(0, Math.round((end - Date.now()) / 1000))
-      setSecondsLeft(left)
-      if (left === 0) {
-        clearInterval(id)
-        finishAttempt(submission.id).then(onDone)
+      if (hwEnd) setTimerLeft(Math.max(0, Math.round((hwEnd - Date.now()) / 1000)))
+      if (end) {
+        const left = Math.max(0, Math.round((end - Date.now()) / 1000))
+        setSecondsLeft(left)
+        if (left === 0) {
+          clearInterval(id)
+          finishAttempt(submission.id).then(onDone)
+        }
       }
     }, 1000)
     return () => clearInterval(id)
@@ -379,6 +392,13 @@ export default function TakeAssessment({ assessment, userId, onDone }) {
     <aside className="qnav">
       <div className="nav-card">
         <h3>Quiz navigation</h3>
+        {timerLeft !== null && (
+          <div className={`timer ${timerLeft === 0 ? 'low' : ''}`}>
+            {timerLeft > 0
+              ? `Timer ${formatTime(timerLeft)}`
+              : 'Timer over: you can keep working until the due date'}
+          </div>
+        )}
         {secondsLeft !== null && (
           <div className={`timer ${secondsLeft < 300 ? 'low' : ''}`}>
             {deadlineKind(assessment, submission) === 'limit' ? 'Time left' : 'Due in'} {formatTime(secondsLeft)}
